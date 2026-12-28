@@ -1,486 +1,269 @@
-
 USE EventProDB;
 GO
-
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
-
-PRINT '====================================================================';
-PRINT 'EVENTPRO SPRINT 1 - CONSTRAINT VERIFICATION TEST SUITE';
-PRINT 'Database : ' + DB_NAME();
-PRINT 'Executed : ' + CONVERT(NVARCHAR(30), SYSDATETIME(), 120);
-PRINT '====================================================================';
-PRINT '';
-
-DECLARE @PassCount   INT = 0;
-DECLARE @FailCount   INT = 0;
-DECLARE @TotalTests  INT = 0;
-DECLARE @TestVenueID      INT;
-DECLARE @TestEventID      INT;
-DECLARE @TestAttendeeID   INT;
-DECLARE @TestVendorID     INT;
-DECLARE @InvalidID        INT;
-DECLARE @ActualSold       INT;
-DECLARE @ActualStatus     NVARCHAR(20);
-DECLARE @ErrNum           INT;
-DECLARE @ErrMsg           NVARCHAR(4000);
-PRINT '--- 1. PRIMARY KEY TESTS ---';
-
-SET @TotalTests += 1;
+DECLARE @Pass INT = 0, @Fail INT = 0, @Total INT = 0;
+DECLARE @VenueID INT, @EventID INT, @AttendeeID INT, @VendorID INT, @BadID INT, @Err INT;
+DECLARE @Sold INT, @Status NVARCHAR(20);
+PRINT 'EVENTPRO - CONSTRAINT VERIFICATION';
+PRINT 'Database: ' + DB_NAME();
 BEGIN TRANSACTION;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Venue (VenueName, City, Capacity)
-    VALUES (N'__Test_PK_Venue__', N'TestCity', 500);
-
-    SET @TestVenueID = CAST(SCOPE_IDENTITY() AS INT);
-
-    IF @TestVenueID IS NOT NULL
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] PK-1: Valid Venue insert succeeded (generated VenueID = ' + CAST(@TestVenueID AS NVARCHAR(10)) + ').';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] PK-1: Valid Venue insert did not generate a VenueID.';
-    END
-
-    SET @TotalTests += 1;
-    BEGIN TRY
-        SET IDENTITY_INSERT dbo.Venue ON;
-
-        INSERT INTO dbo.Venue (VenueID, VenueName, City, Capacity)
-        VALUES (@TestVenueID, N'__Test_PK_Duplicate__', N'TestCity', 600);
-
-        SET IDENTITY_INSERT dbo.Venue OFF;
-        SET @FailCount += 1;
-        PRINT '[FAIL] PK-2: Duplicate VenueID was unexpectedly accepted!';
-    END TRY
-    BEGIN CATCH
-        SET @ErrNum = ERROR_NUMBER();
-        SET @ErrMsg = ERROR_MESSAGE();
-        SET IDENTITY_INSERT dbo.Venue OFF;
-
-        IF @ErrNum = 2627
-        BEGIN
-            SET @PassCount += 1;
-            PRINT '[PASS] PK-2: Duplicate VenueID rejected as expected (Error 2627).';
-        END
-        ELSE
-        BEGIN
-            SET @FailCount += 1;
-            PRINT '[FAIL] PK-2: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + @ErrMsg;
-        END
-    END CATCH;
+    INSERT INTO Venue (VenueName, City, Capacity)
+    VALUES ('__TestVenue__', 'Coimbatore', 500);
+    SET @VenueID = SCOPE_IDENTITY();
+    SET @Pass += 1;
+    PRINT 'PASS: PK-1 Venue ID generated';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] PK-1: Valid Venue insert failed unexpectedly: ' + ERROR_MESSAGE();
+    SET @Fail += 1;
+    PRINT 'FAIL: PK-1 ' + ERROR_MESSAGE();
 END CATCH;
-IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-
-PRINT '';
-
-PRINT '--- 2. UNIQUE CONSTRAINT TESTS ---';
-
-BEGIN TRANSACTION;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Attendee (FirstName, LastName, Email)
-    VALUES (N'Test', N'One', N'__unique_test__@eventpro.test');
-
-    SET @PassCount += 1;
-    PRINT '[PASS] UQ-1: Attendee with unique email inserted successfully.';
-    SET @TotalTests += 1;
-    BEGIN TRY
-        INSERT INTO dbo.Attendee (FirstName, LastName, Email)
-        VALUES (N'Test', N'Two', N'__unique_test__@eventpro.test');
-
-        SET @FailCount += 1;
-        PRINT '[FAIL] UQ-2: Duplicate attendee email was unexpectedly accepted!';
-    END TRY
-    BEGIN CATCH
-        SET @ErrNum = ERROR_NUMBER();
-        IF @ErrNum IN (2627, 2601)
-        BEGIN
-            SET @PassCount += 1;
-            PRINT '[PASS] UQ-2: Duplicate attendee email rejected as expected (Error ' + CAST(@ErrNum AS NVARCHAR(10)) + ').';
-        END
-        ELSE
-        BEGIN
-            SET @FailCount += 1;
-            PRINT '[FAIL] UQ-2: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-        END
-    END CATCH;
+    SET IDENTITY_INSERT Venue ON;
+    INSERT INTO Venue (VenueID, VenueName, City, Capacity)
+    VALUES (@VenueID, '__Duplicate__', 'Chennai', 600);
+    SET IDENTITY_INSERT Venue OFF;
+    SET @Fail += 1;
+    PRINT 'FAIL: PK-2 Duplicate ID accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] UQ-1: Valid attendee insert failed unexpectedly: ' + ERROR_MESSAGE();
+    SET @Err = ERROR_NUMBER();
+    SET IDENTITY_INSERT Venue OFF;
+    IF @Err = 2627 BEGIN SET @Pass += 1; PRINT 'PASS: PK-2 Duplicate ID rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: PK-2 Unexpected error'; END
 END CATCH;
-IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
-PRINT '';
-PRINT '--- 3. CHECK CONSTRAINT TESTS ---';
-
-BEGIN TRANSACTION;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Venue (VenueName, City, Capacity)
-    VALUES (N'__Test_Cap_100__', N'TestCity', 100);
-
-    SET @TestVenueID = CAST(SCOPE_IDENTITY() AS INT);
-    SET @PassCount += 1;
-    PRINT '[PASS] CK-1: Venue with Capacity = 100 accepted.';
+    INSERT INTO Attendee VALUES ('Arun','Kumar','__unique_test__@eventpro.test');
+    SET @Pass += 1;
+    PRINT 'PASS: UQ-1 Unique email accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] CK-1: Venue with Capacity = 100 failed unexpectedly: ' + ERROR_MESSAGE();
+    SET @Fail += 1;
+    PRINT 'FAIL: UQ-1 ' + ERROR_MESSAGE();
 END CATCH;
-
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Venue (VenueName, City, Capacity)
-    VALUES (N'__Test_Cap_Neg__', N'TestCity', -10);
-
-    SET @FailCount += 1;
-    PRINT '[FAIL] CK-2: Venue with Capacity = -10 was unexpectedly accepted!';
+    INSERT INTO Attendee VALUES ('Priya','Devi','__unique_test__@eventpro.test');
+    SET @Fail += 1;
+    PRINT 'FAIL: UQ-2 Duplicate email accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] CK-2: Venue with Capacity = -10 rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] CK-2: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    IF ERROR_NUMBER() IN (2601,2627) BEGIN SET @Pass += 1; PRINT 'PASS: UQ-2 Duplicate email rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: UQ-2 Unexpected error'; END
 END CATCH;
-SET @TotalTests += 1;
-BEGIN TRY
-    INSERT INTO dbo.Venue (VenueName, City, Capacity)
-    VALUES (N'__Test_Cap_Zero__', N'TestCity', 0);
 
-    SET @FailCount += 1;
-    PRINT '[FAIL] CK-3: Venue with Capacity = 0 was unexpectedly accepted!';
+SET @Total += 1;
+BEGIN TRY
+    INSERT INTO Venue VALUES ('__ValidCapacity__','Madurai',100);
+    SET @Pass += 1;
+    PRINT 'PASS: CK-1 Valid capacity accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] CK-3: Venue with Capacity = 0 rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] CK-3: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: CK-1 ' + ERROR_MESSAGE();
 END CATCH;
-INSERT INTO dbo.Event (EventName, VenueID, EventDate)
-VALUES (N'__Test_Event_Price__', @TestVenueID, '2027-06-01T18:00:00');
-SET @TestEventID = CAST(SCOPE_IDENTITY() AS INT);
-
-INSERT INTO dbo.Attendee (FirstName, LastName, Email)
-VALUES (N'Price', N'Tester', N'__price_test__@eventpro.test');
-SET @TestAttendeeID = CAST(SCOPE_IDENTITY() AS INT);
-
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@TestEventID, @TestAttendeeID, N'VIP', 500.00, '2027-05-01T12:00:00');
-
-    SET @PassCount += 1;
-    PRINT '[PASS] CK-4: Ticket with Price = 500.00 accepted.';
+    INSERT INTO Venue VALUES ('__NegativeCapacity__','Chennai',-10);
+    SET @Fail += 1;
+    PRINT 'FAIL: CK-2 Negative capacity accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] CK-4: Ticket with Price = 500.00 failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: CK-2 Negative capacity rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: CK-2 Unexpected error'; END
 END CATCH;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@TestEventID, @TestAttendeeID, N'Complimentary', 0.00, '2027-05-02T12:00:00');
-
-    SET @PassCount += 1;
-    PRINT '[PASS] CK-5: Ticket with Price = 0.00 accepted.';
+    INSERT INTO Venue VALUES ('__ZeroCapacity__','Kochi',0);
+    SET @Fail += 1;
+    PRINT 'FAIL: CK-3 Zero capacity accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] CK-5: Ticket with Price = 0.00 failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: CK-3 Zero capacity rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: CK-3 Unexpected error'; END
 END CATCH;
-SET @TotalTests += 1;
+INSERT INTO Event (EventName, VenueID, EventDate)
+VALUES ('__TestEvent__',@VenueID,'2027-06-01');
+SET @EventID = SCOPE_IDENTITY();
+INSERT INTO Attendee VALUES ('Test','User','__price_test__@eventpro.test');
+SET @AttendeeID = SCOPE_IDENTITY();
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@TestEventID, @TestAttendeeID, N'General Admission', -100.00, '2027-05-03T12:00:00');
-
-    SET @FailCount += 1;
-    PRINT '[FAIL] CK-6: Ticket with Price = -100.00 was unexpectedly accepted!';
+    INSERT INTO Ticket VALUES (@EventID,@AttendeeID,'VIP',500,'2027-05-01');
+    SET @Pass += 1;
+    PRINT 'PASS: CK-4 Valid ticket price accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] CK-6: Ticket with Price = -100.00 rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] CK-6: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: CK-4 ' + ERROR_MESSAGE();
 END CATCH;
-
-IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-
-PRINT '';
-PRINT '--- 4. DEFAULT CONSTRAINT TESTS ---';
-
-BEGIN TRANSACTION;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Venue (VenueName, City, Capacity)
-    VALUES (N'__Test_Default_Venue__', N'TestCity', 300);
-    SET @TestVenueID = CAST(SCOPE_IDENTITY() AS INT);
-    INSERT INTO dbo.Event (EventName, VenueID, EventDate)
-    VALUES (N'__Test_Default_Event__', @TestVenueID, '2027-07-01T19:00:00');
-    SET @TestEventID = CAST(SCOPE_IDENTITY() AS INT);
-
-    SELECT @ActualSold = TicketsSold, @ActualStatus = Status
-    FROM dbo.Event
-    WHERE EventID = @TestEventID;
-
-    IF @ActualSold = 0 AND @ActualStatus = N'Scheduled'
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] DF-1: Event defaults applied (TicketsSold = 0, Status = Scheduled).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] DF-1: Unexpected Event defaults (TicketsSold = '
-              + ISNULL(CAST(@ActualSold AS NVARCHAR(10)), N'NULL')
-              + ', Status = ' + ISNULL(@ActualStatus, N'NULL') + ').';
-    END
+    INSERT INTO Ticket VALUES (@EventID,@AttendeeID,'Free',0,'2027-05-02');
+    SET @Pass += 1;
+    PRINT 'PASS: CK-5 Zero ticket price accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] DF-1: Default constraint test failed unexpectedly: ' + ERROR_MESSAGE();
+    SET @Fail += 1;
+    PRINT 'FAIL: CK-5 ' + ERROR_MESSAGE();
 END CATCH;
-IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
-PRINT '';
-
-PRINT '--- 5. FOREIGN KEY TESTS ---';
-
-BEGIN TRANSACTION;
-
-
-INSERT INTO dbo.Venue (VenueName, City, Capacity)
-VALUES (N'__Test_FK_Venue__', N'TestCity', 400);
-SET @TestVenueID = CAST(SCOPE_IDENTITY() AS INT);
-
-INSERT INTO dbo.Attendee (FirstName, LastName, Email)
-VALUES (N'FK', N'Tester', N'__fk_test__@eventpro.test');
-SET @TestAttendeeID = CAST(SCOPE_IDENTITY() AS INT);
-
-INSERT INTO dbo.Vendor (VendorName, ServiceType)
-VALUES (N'__Test_FK_Vendor__', N'Audio');
-SET @TestVendorID = CAST(SCOPE_IDENTITY() AS INT);
-
-
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Event (EventName, VenueID, EventDate)
-    VALUES (N'__Test_FK_Event__', @TestVenueID, '2027-08-01T18:00:00');
-    SET @TestEventID = CAST(SCOPE_IDENTITY() AS INT);
-    SET @PassCount += 1;
-    PRINT '[PASS] FK-1a: Event with valid VenueID accepted.';
+    INSERT INTO Ticket VALUES (@EventID,@AttendeeID,'General',-100,'2027-05-03');
+    SET @Fail += 1;
+    PRINT 'FAIL: CK-6 Negative ticket price accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-1a: Event with valid VenueID failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: CK-6 Negative ticket price rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: CK-6 Unexpected error'; END
 END CATCH;
-
-
-SET @InvalidID = ISNULL((SELECT MAX(VenueID) FROM dbo.Venue), 0) + 9999;
-SET @TotalTests += 1;
+SET @Total += 1;
+INSERT INTO Venue VALUES ('__DefaultVenue__','Tiruchengode',300);
+SET @VenueID = SCOPE_IDENTITY();
+INSERT INTO Event (EventName,VenueID,EventDate)
+VALUES ('__DefaultEvent__',@VenueID,'2027-07-01');
+SET @EventID = SCOPE_IDENTITY();
+SELECT @Sold = TicketsSold, @Status = Status
+FROM Event WHERE EventID = @EventID;
+IF @Sold = 0 AND @Status = 'Scheduled'
+BEGIN
+    SET @Pass += 1;
+    PRINT 'PASS: DF-1 Default values applied';
+END
+ELSE
+BEGIN
+    SET @Fail += 1;
+    PRINT 'FAIL: DF-1 Default values incorrect';
+END
+INSERT INTO Venue VALUES ('__FKVenue__','Kochi',400);
+SET @VenueID = SCOPE_IDENTITY();
+INSERT INTO Attendee VALUES ('FK','Tester','__fk_test__@eventpro.test');
+SET @AttendeeID = SCOPE_IDENTITY();
+INSERT INTO Vendor VALUES ('__FKVendor__','Audio');
+SET @VendorID = SCOPE_IDENTITY();
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Event (EventName, VenueID, EventDate)
-    VALUES (N'__Test_FK_BadVenue__', @InvalidID, '2027-08-01T18:00:00');
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-1b: Event with invalid VenueID was unexpectedly accepted!';
+    INSERT INTO Event VALUES ('__FKEvent__',@VenueID,'2027-08-01',DEFAULT,DEFAULT);
+    SET @EventID = SCOPE_IDENTITY();
+    SET @Pass += 1;
+    PRINT 'PASS: FK-1a Valid VenueID accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] FK-1b: Event with invalid VenueID rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] FK-1b: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-1a ' + ERROR_MESSAGE();
 END CATCH;
-
-
-SET @TotalTests += 1;
+SET @BadID = (SELECT ISNULL(MAX(VenueID),0)+9999 FROM Venue);
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@TestEventID, @TestAttendeeID, N'General Admission', 75.00, '2027-07-15T10:00:00');
-    SET @PassCount += 1;
-    PRINT '[PASS] FK-2a: Ticket with valid EventID accepted.';
+    INSERT INTO Event (EventName,VenueID,EventDate)
+    VALUES ('__BadVenue__',@BadID,'2027-08-01');
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-1b Invalid VenueID accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-2a: Ticket with valid EventID failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: FK-1b Invalid VenueID rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: FK-1b Unexpected error'; END
 END CATCH;
-
-
-SET @InvalidID = ISNULL((SELECT MAX(EventID) FROM dbo.Event), 0) + 9999;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@InvalidID, @TestAttendeeID, N'General Admission', 75.00, '2027-07-15T10:00:00');
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-2b: Ticket with invalid EventID was unexpectedly accepted!';
+    INSERT INTO Ticket VALUES (@EventID,@AttendeeID,'General',75,'2027-07-15');
+    SET @Pass += 1;
+    PRINT 'PASS: FK-2a Valid EventID accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] FK-2b: Ticket with invalid EventID rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] FK-2b: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-2a ' + ERROR_MESSAGE();
 END CATCH;
-
-
-SET @TotalTests += 1;
+SET @BadID = (SELECT ISNULL(MAX(EventID),0)+9999 FROM Event);
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@TestEventID, @TestAttendeeID, N'VIP', 200.00, '2027-07-16T10:00:00');
-    SET @PassCount += 1;
-    PRINT '[PASS] FK-3a: Ticket with valid AttendeeID accepted.';
+    INSERT INTO Ticket VALUES (@BadID,@AttendeeID,'General',75,'2027-07-15');
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-2b Invalid EventID accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-3a: Ticket with valid AttendeeID failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: FK-2b Invalid EventID rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: FK-2b Unexpected error'; END
 END CATCH;
-
-
-SET @InvalidID = ISNULL((SELECT MAX(AttendeeID) FROM dbo.Attendee), 0) + 9999;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
-    VALUES (@TestEventID, @InvalidID, N'VIP', 200.00, '2027-07-16T10:00:00');
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-3b: Ticket with invalid AttendeeID was unexpectedly accepted!';
+    INSERT INTO Ticket VALUES (@EventID,@AttendeeID,'VIP',200,'2027-07-16');
+    SET @Pass += 1;
+    PRINT 'PASS: FK-3a Valid AttendeeID accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] FK-3b: Ticket with invalid AttendeeID rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] FK-3b: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-3a ' + ERROR_MESSAGE();
 END CATCH;
-
-
-SET @TotalTests += 1;
+SET @BadID = (SELECT ISNULL(MAX(AttendeeID),0)+9999 FROM Attendee);
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.VendorBooking (EventID, VendorID, BookingDate, Cost)
-    VALUES (@TestEventID, @TestVendorID, '2027-08-01', 2500.00);
-    SET @PassCount += 1;
-    PRINT '[PASS] FK-4a: VendorBooking with valid EventID accepted.';
+    INSERT INTO Ticket VALUES (@EventID,@BadID,'VIP',200,'2027-07-16');
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-3b Invalid AttendeeID accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-4a: VendorBooking with valid EventID failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: FK-3b Invalid AttendeeID rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: FK-3b Unexpected error'; END
 END CATCH;
 
-
-SET @InvalidID = ISNULL((SELECT MAX(EventID) FROM dbo.Event), 0) + 9999;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.VendorBooking (EventID, VendorID, BookingDate, Cost)
-    VALUES (@InvalidID, @TestVendorID, '2027-08-01', 2500.00);
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-4b: VendorBooking with invalid EventID was unexpectedly accepted!';
+    INSERT INTO VendorBooking VALUES (@EventID,@VendorID,'2027-08-01',2500);
+    SET @Pass += 1;
+    PRINT 'PASS: FK-4a Valid EventID accepted in VendorBooking';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] FK-4b: VendorBooking with invalid EventID rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] FK-4b: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-4a ' + ERROR_MESSAGE();
 END CATCH;
 
-
-SET @TotalTests += 1;
+SET @BadID = (SELECT ISNULL(MAX(EventID),0)+9999 FROM Event);
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.VendorBooking (EventID, VendorID, BookingDate, Cost)
-    VALUES (@TestEventID, @TestVendorID, '2027-08-02', 1800.00);
-    SET @PassCount += 1;
-    PRINT '[PASS] FK-5a: VendorBooking with valid VendorID accepted.';
+    INSERT INTO VendorBooking VALUES (@BadID,@VendorID,'2027-08-01',2500);
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-4b Invalid EventID accepted';
 END TRY
 BEGIN CATCH
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-5a: VendorBooking with valid VendorID failed unexpectedly: ' + ERROR_MESSAGE();
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: FK-4b Invalid EventID rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: FK-4b Unexpected error'; END
 END CATCH;
 
-
-SET @InvalidID = ISNULL((SELECT MAX(VendorID) FROM dbo.Vendor), 0) + 9999;
-SET @TotalTests += 1;
+SET @Total += 1;
 BEGIN TRY
-    INSERT INTO dbo.VendorBooking (EventID, VendorID, BookingDate, Cost)
-    VALUES (@TestEventID, @InvalidID, '2027-08-02', 1800.00);
-    SET @FailCount += 1;
-    PRINT '[FAIL] FK-5b: VendorBooking with invalid VendorID was unexpectedly accepted!';
+    INSERT INTO VendorBooking VALUES (@EventID,@VendorID,'2027-08-02',1800);
+    SET @Pass += 1;
+    PRINT 'PASS: FK-5a Valid VendorID accepted';
 END TRY
 BEGIN CATCH
-    SET @ErrNum = ERROR_NUMBER();
-    IF @ErrNum = 547
-    BEGIN
-        SET @PassCount += 1;
-        PRINT '[PASS] FK-5b: VendorBooking with invalid VendorID rejected as expected (Error 547).';
-    END
-    ELSE
-    BEGIN
-        SET @FailCount += 1;
-        PRINT '[FAIL] FK-5b: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
-    END
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-5a ' + ERROR_MESSAGE();
 END CATCH;
 
-IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-
-
-PRINT '';
-PRINT '====================================================================';
-PRINT 'TEST SUMMARY';
-PRINT '  Total Tests : ' + CAST(@TotalTests AS NVARCHAR(10));
-PRINT '  Passed      : ' + CAST(@PassCount AS NVARCHAR(10));
-PRINT '  Failed      : ' + CAST(@FailCount AS NVARCHAR(10));
-PRINT '  Status      : ' + CASE WHEN @FailCount = 0 THEN 'ALL CONSTRAINT TESTS PASSED' ELSE 'SOME TESTS FAILED' END;
-PRINT '  Cleanup     : All test transactions rolled back (no test data kept).';
-PRINT '====================================================================';
+SET @BadID = (SELECT ISNULL(MAX(VendorID),0)+9999 FROM Vendor);
+SET @Total += 1;
+BEGIN TRY
+    INSERT INTO VendorBooking VALUES (@EventID,@BadID,'2027-08-02',1800);
+    SET @Fail += 1;
+    PRINT 'FAIL: FK-5b Invalid VendorID accepted';
+END TRY
+BEGIN CATCH
+    IF ERROR_NUMBER() = 547 BEGIN SET @Pass += 1; PRINT 'PASS: FK-5b Invalid VendorID rejected'; END
+    ELSE BEGIN SET @Fail += 1; PRINT 'FAIL: FK-5b Unexpected error'; END
+END CATCH;
+ROLLBACK TRANSACTION;
+PRINT '====================================';
+PRINT 'TOTAL TESTS: ' + CAST(@Total AS NVARCHAR(10));
+PRINT 'PASSED: ' + CAST(@Pass AS NVARCHAR(10));
+PRINT 'FAILED: ' + CAST(@Fail AS NVARCHAR(10));
+PRINT CASE WHEN @Fail = 0 THEN 'ALL TESTS PASSED' ELSE 'SOME TESTS FAILED' END;
+PRINT 'All test data rolled back.';
+PRINT '====================================';
 GO
