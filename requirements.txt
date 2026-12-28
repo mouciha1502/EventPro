@@ -1,0 +1,9 @@
+# EventPro - Python Dependencies
+# Target runtime: Python 3.13
+#
+# Sprint 1 focuses exclusively on the SQL Server database schema,
+# ER diagram, sample data, constraint verification, and documentation.
+# No runtime Python packages are required for Sprint 1.
+#
+# Planned dependency for Sprint 4 (Database Connectivity):
+# pyodbc>=5.2.0
