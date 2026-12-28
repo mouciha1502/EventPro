@@ -1,32 +1,11 @@
--- ============================================================================
--- Project      : EventPro - Event Management Platform
--- Organization : Skyline Events Collective
--- Sprint       : Sprint 1 - Database
--- Script       : 05_verification_report.sql
--- Purpose      : Generates a comprehensive verification report covering
---                database metadata, table row counts, Ticket count breakdown,
---                primary/foreign/unique/check/default constraints,
---                referential integrity checks, and Sprint 1 pass/fail status.
--- Target DBMS  : Microsoft SQL Server
--- ============================================================================
-
 USE EventProDB;
 GO
-
 SET NOCOUNT ON;
-
--- ----------------------------------------------------------------------------
--- 1. Database Information
--- ----------------------------------------------------------------------------
 SELECT
     DB_NAME()                                       AS DatabaseName,
     CONVERT(NVARCHAR(30), SYSDATETIME(), 120)       AS ReportGeneratedAt,
     (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) AS TotalUserTables,
     (SELECT COUNT(*) FROM sys.foreign_keys)         AS TotalForeignKeys;
-
--- ----------------------------------------------------------------------------
--- 2. Table Row Counts vs. Minimum Requirements
--- ----------------------------------------------------------------------------
 DECLARE @TableStats TABLE (
     TableName    SYSNAME NOT NULL,
     TotalRows    INT     NOT NULL,
@@ -59,9 +38,6 @@ SELECT
 FROM @TableStats
 ORDER BY TableName;
 
--- ----------------------------------------------------------------------------
--- 3. Ticket Table Detailed Summary
--- ----------------------------------------------------------------------------
 SELECT
     COUNT(*)                                                AS TotalTicketRecords,
     SUM(CASE WHEN Price = 0 THEN 1 ELSE 0 END)              AS ZeroPriceTickets,
@@ -80,9 +56,6 @@ FROM dbo.Ticket
 GROUP BY TicketType
 ORDER BY TicketCount DESC, TicketType;
 
--- ----------------------------------------------------------------------------
--- 4. Primary Key Definitions
--- ----------------------------------------------------------------------------
 SELECT
     OBJECT_NAME(kc.parent_object_id) AS TableName,
     kc.name                          AS PrimaryKeyName,
@@ -98,9 +71,6 @@ INNER JOIN sys.columns c
 WHERE kc.type = 'PK'
 ORDER BY TableName, ic.key_ordinal;
 
--- ----------------------------------------------------------------------------
--- 5. Foreign Key Definitions
--- ----------------------------------------------------------------------------
 SELECT
     fk.name                               AS ForeignKeyName,
     OBJECT_NAME(fk.parent_object_id)      AS ChildTable,
@@ -119,9 +89,6 @@ INNER JOIN sys.columns rc
    AND rc.column_id = fkc.referenced_column_id
 ORDER BY ChildTable, ForeignKeyName;
 
--- ----------------------------------------------------------------------------
--- 6. Unique Constraints
--- ----------------------------------------------------------------------------
 SELECT
     OBJECT_NAME(kc.parent_object_id) AS TableName,
     kc.name                          AS UniqueConstraintName,
@@ -135,10 +102,6 @@ INNER JOIN sys.columns c
    AND c.column_id = ic.column_id
 WHERE kc.type = 'UQ'
 ORDER BY TableName, UniqueConstraintName;
-
--- ----------------------------------------------------------------------------
--- 7. Check Constraints
--- ----------------------------------------------------------------------------
 SELECT
     OBJECT_NAME(cc.parent_object_id) AS TableName,
     cc.name                          AS CheckConstraintName,
@@ -146,10 +109,6 @@ SELECT
     CASE WHEN cc.is_disabled = 0 THEN 'Enabled' ELSE 'Disabled' END AS Status
 FROM sys.check_constraints cc
 ORDER BY TableName, CheckConstraintName;
-
--- ----------------------------------------------------------------------------
--- 8. Default Constraints
--- ----------------------------------------------------------------------------
 SELECT
     OBJECT_NAME(dc.parent_object_id) AS TableName,
     c.name                           AS ColumnName,
@@ -160,10 +119,6 @@ INNER JOIN sys.columns c
     ON c.object_id = dc.parent_object_id
    AND c.column_id = dc.parent_column_id
 ORDER BY TableName, ColumnName;
-
--- ----------------------------------------------------------------------------
--- 9. Relationship Integrity Verification (Orphan Record Checks)
--- ----------------------------------------------------------------------------
 DECLARE @OrphanChecks TABLE (
     Relationship    NVARCHAR(100) NOT NULL,
     OrphanCount     INT           NOT NULL
@@ -205,10 +160,6 @@ SELECT
     CASE WHEN OrphanCount = 0 THEN 'PASS' ELSE 'FAIL' END AS IntegrityStatus
 FROM @OrphanChecks
 ORDER BY Relationship;
-
--- ----------------------------------------------------------------------------
--- 10. Overall Sprint 1 Compliance Scorecard
--- ----------------------------------------------------------------------------
 DECLARE @TableCount     INT = (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0);
 DECLARE @PKCount        INT = (SELECT COUNT(*) FROM sys.key_constraints WHERE type = 'PK');
 DECLARE @FKCount        INT = (SELECT COUNT(*) FROM sys.foreign_keys WHERE is_disabled = 0);
