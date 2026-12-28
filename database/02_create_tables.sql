@@ -1,20 +1,7 @@
--- ============================================================================
--- Project      : EventPro - Event Management Platform
--- Organization : Skyline Events Collective
--- Sprint       : Sprint 1 - Database
--- Script       : 02_create_tables.sql
--- Purpose      : Creates all six EventPro tables in dependency order with
---                primary keys, foreign keys, UNIQUE, CHECK, and DEFAULT
---                constraints. Safe to rerun (idempotent).
--- Target DBMS  : Microsoft SQL Server
--- ============================================================================
 
 USE EventProDB;
 GO
 
--- ----------------------------------------------------------------------------
--- 1. Venue (no foreign key dependencies)
--- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.Venue', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Venue (
@@ -34,9 +21,6 @@ BEGIN
 END
 GO
 
--- ----------------------------------------------------------------------------
--- 2. Event (depends on Venue)
--- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.Event', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Event (
@@ -59,9 +43,7 @@ BEGIN
 END
 GO
 
--- ----------------------------------------------------------------------------
--- 3. Attendee (no foreign key dependencies)
--- ----------------------------------------------------------------------------
+
 IF OBJECT_ID(N'dbo.Attendee', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Attendee (
@@ -81,9 +63,7 @@ BEGIN
 END
 GO
 
--- ----------------------------------------------------------------------------
--- 4. Ticket (depends on Event and Attendee)
--- ----------------------------------------------------------------------------
+
 IF OBJECT_ID(N'dbo.Ticket', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Ticket (
@@ -109,9 +89,7 @@ BEGIN
 END
 GO
 
--- ----------------------------------------------------------------------------
--- 5. Vendor (no foreign key dependencies)
--- ----------------------------------------------------------------------------
+
 IF OBJECT_ID(N'dbo.Vendor', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Vendor (
@@ -129,9 +107,6 @@ BEGIN
 END
 GO
 
--- ----------------------------------------------------------------------------
--- 6. VendorBooking (depends on Event and Vendor)
--- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.VendorBooking', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.VendorBooking (
