@@ -1,20 +1,8 @@
--- ============================================================================
--- Project      : EventPro - Event Management Platform
--- Organization : Skyline Events Collective
--- Sprint       : Sprint 1 - Database
--- Script       : 04_verify_constraints.sql
--- Purpose      : Verifies PRIMARY KEY, UNIQUE, CHECK, DEFAULT, and FOREIGN KEY
---                constraints using TRY/CATCH blocks and rolled-back
---                transactions so that NO test records remain in the database.
--- Target DBMS  : Microsoft SQL Server
--- ============================================================================
 
 USE EventProDB;
 GO
 
 SET NOCOUNT ON;
--- Keep XACT_ABORT OFF so expected constraint errors can be caught without
--- marking the outer test batch uncommittable before rolling back.
 SET XACT_ABORT OFF;
 
 PRINT '====================================================================';
@@ -27,8 +15,6 @@ PRINT '';
 DECLARE @PassCount   INT = 0;
 DECLARE @FailCount   INT = 0;
 DECLARE @TotalTests  INT = 0;
-
--- Helper variables reused across tests
 DECLARE @TestVenueID      INT;
 DECLARE @TestEventID      INT;
 DECLARE @TestAttendeeID   INT;
@@ -38,13 +24,8 @@ DECLARE @ActualSold       INT;
 DECLARE @ActualStatus     NVARCHAR(20);
 DECLARE @ErrNum           INT;
 DECLARE @ErrMsg           NVARCHAR(4000);
-
--- ============================================================================
--- SECTION 1: PRIMARY KEY TESTS (dbo.Venue)
--- ============================================================================
 PRINT '--- 1. PRIMARY KEY TESTS ---';
 
--- Test 1.1: Insert a valid Venue record (should SUCCEED)
 SET @TotalTests += 1;
 BEGIN TRANSACTION;
 BEGIN TRY
@@ -64,7 +45,6 @@ BEGIN TRY
         PRINT '[FAIL] PK-1: Valid Venue insert did not generate a VenueID.';
     END
 
-    -- Test 1.2: Attempt duplicate Primary Key insert (should FAIL with error 2627)
     SET @TotalTests += 1;
     BEGIN TRY
         SET IDENTITY_INSERT dbo.Venue ON;
@@ -101,13 +81,9 @@ IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
 PRINT '';
 
--- ============================================================================
--- SECTION 2: UNIQUE CONSTRAINT TESTS (dbo.Attendee.Email)
--- ============================================================================
 PRINT '--- 2. UNIQUE CONSTRAINT TESTS ---';
 
 BEGIN TRANSACTION;
--- Test 2.1: Insert attendee with unique email (should SUCCEED)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Attendee (FirstName, LastName, Email)
@@ -115,8 +91,6 @@ BEGIN TRY
 
     SET @PassCount += 1;
     PRINT '[PASS] UQ-1: Attendee with unique email inserted successfully.';
-
-    -- Test 2.2: Insert second attendee with duplicate email (should FAIL with 2627/2601)
     SET @TotalTests += 1;
     BEGIN TRY
         INSERT INTO dbo.Attendee (FirstName, LastName, Email)
@@ -146,14 +120,9 @@ END CATCH;
 IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
 PRINT '';
-
--- ============================================================================
--- SECTION 3: CHECK CONSTRAINT TESTS (Venue.Capacity, Ticket.Price)
--- ============================================================================
 PRINT '--- 3. CHECK CONSTRAINT TESTS ---';
 
 BEGIN TRANSACTION;
--- Test 3.1: Venue Capacity = 100 (should SUCCEED)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Venue (VenueName, City, Capacity)
@@ -168,7 +137,6 @@ BEGIN CATCH
     PRINT '[FAIL] CK-1: Venue with Capacity = 100 failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
 
--- Test 3.2: Venue Capacity = -10 (should FAIL with error 547)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Venue (VenueName, City, Capacity)
@@ -190,8 +158,6 @@ BEGIN CATCH
         PRINT '[FAIL] CK-2: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
     END
 END CATCH;
-
--- Test 3.3: Venue Capacity = 0 (should FAIL with error 547)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Venue (VenueName, City, Capacity)
@@ -213,8 +179,6 @@ BEGIN CATCH
         PRINT '[FAIL] CK-3: Unexpected error ' + CAST(@ErrNum AS NVARCHAR(10)) + ': ' + ERROR_MESSAGE();
     END
 END CATCH;
-
--- Create isolated parent rows for Ticket price check tests
 INSERT INTO dbo.Event (EventName, VenueID, EventDate)
 VALUES (N'__Test_Event_Price__', @TestVenueID, '2027-06-01T18:00:00');
 SET @TestEventID = CAST(SCOPE_IDENTITY() AS INT);
@@ -223,7 +187,6 @@ INSERT INTO dbo.Attendee (FirstName, LastName, Email)
 VALUES (N'Price', N'Tester', N'__price_test__@eventpro.test');
 SET @TestAttendeeID = CAST(SCOPE_IDENTITY() AS INT);
 
--- Test 3.4: Ticket Price = 500 (should SUCCEED)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
@@ -236,8 +199,6 @@ BEGIN CATCH
     SET @FailCount += 1;
     PRINT '[FAIL] CK-4: Ticket with Price = 500.00 failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
-
--- Test 3.5: Ticket Price = 0 (should SUCCEED)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
@@ -250,8 +211,6 @@ BEGIN CATCH
     SET @FailCount += 1;
     PRINT '[FAIL] CK-5: Ticket with Price = 0.00 failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
-
--- Test 3.6: Ticket Price = -100 (should FAIL with error 547)
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
@@ -277,10 +236,6 @@ END CATCH;
 IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
 PRINT '';
-
--- ============================================================================
--- SECTION 4: DEFAULT CONSTRAINT TESTS (dbo.Event)
--- ============================================================================
 PRINT '--- 4. DEFAULT CONSTRAINT TESTS ---';
 
 BEGIN TRANSACTION;
@@ -289,8 +244,6 @@ BEGIN TRY
     INSERT INTO dbo.Venue (VenueName, City, Capacity)
     VALUES (N'__Test_Default_Venue__', N'TestCity', 300);
     SET @TestVenueID = CAST(SCOPE_IDENTITY() AS INT);
-
-    -- Insert Event WITHOUT specifying TicketsSold or Status
     INSERT INTO dbo.Event (EventName, VenueID, EventDate)
     VALUES (N'__Test_Default_Event__', @TestVenueID, '2027-07-01T19:00:00');
     SET @TestEventID = CAST(SCOPE_IDENTITY() AS INT);
@@ -320,14 +273,11 @@ IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
 PRINT '';
 
--- ============================================================================
--- SECTION 5: FOREIGN KEY TESTS (all 5 relationships - valid & invalid)
--- ============================================================================
 PRINT '--- 5. FOREIGN KEY TESTS ---';
 
 BEGIN TRANSACTION;
 
--- Seed isolated valid parent rows inside the rolled-back transaction
+
 INSERT INTO dbo.Venue (VenueName, City, Capacity)
 VALUES (N'__Test_FK_Venue__', N'TestCity', 400);
 SET @TestVenueID = CAST(SCOPE_IDENTITY() AS INT);
@@ -340,7 +290,7 @@ INSERT INTO dbo.Vendor (VendorName, ServiceType)
 VALUES (N'__Test_FK_Vendor__', N'Audio');
 SET @TestVendorID = CAST(SCOPE_IDENTITY() AS INT);
 
--- 5.1 Event -> Venue (valid)
+
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Event (EventName, VenueID, EventDate)
@@ -354,7 +304,7 @@ BEGIN CATCH
     PRINT '[FAIL] FK-1a: Event with valid VenueID failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
 
--- 5.2 Event -> Venue (invalid)
+
 SET @InvalidID = ISNULL((SELECT MAX(VenueID) FROM dbo.Venue), 0) + 9999;
 SET @TotalTests += 1;
 BEGIN TRY
@@ -377,7 +327,7 @@ BEGIN CATCH
     END
 END CATCH;
 
--- 5.3 Ticket -> Event (valid EventID)
+
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
@@ -390,7 +340,7 @@ BEGIN CATCH
     PRINT '[FAIL] FK-2a: Ticket with valid EventID failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
 
--- 5.4 Ticket -> Event (invalid EventID)
+
 SET @InvalidID = ISNULL((SELECT MAX(EventID) FROM dbo.Event), 0) + 9999;
 SET @TotalTests += 1;
 BEGIN TRY
@@ -413,7 +363,7 @@ BEGIN CATCH
     END
 END CATCH;
 
--- 5.5 Ticket -> Attendee (valid AttendeeID)
+
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.Ticket (EventID, AttendeeID, TicketType, Price, PurchaseDate)
@@ -426,7 +376,7 @@ BEGIN CATCH
     PRINT '[FAIL] FK-3a: Ticket with valid AttendeeID failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
 
--- 5.6 Ticket -> Attendee (invalid AttendeeID)
+
 SET @InvalidID = ISNULL((SELECT MAX(AttendeeID) FROM dbo.Attendee), 0) + 9999;
 SET @TotalTests += 1;
 BEGIN TRY
@@ -449,7 +399,7 @@ BEGIN CATCH
     END
 END CATCH;
 
--- 5.7 VendorBooking -> Event (valid EventID)
+
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.VendorBooking (EventID, VendorID, BookingDate, Cost)
@@ -462,7 +412,7 @@ BEGIN CATCH
     PRINT '[FAIL] FK-4a: VendorBooking with valid EventID failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
 
--- 5.8 VendorBooking -> Event (invalid EventID)
+
 SET @InvalidID = ISNULL((SELECT MAX(EventID) FROM dbo.Event), 0) + 9999;
 SET @TotalTests += 1;
 BEGIN TRY
@@ -485,7 +435,7 @@ BEGIN CATCH
     END
 END CATCH;
 
--- 5.9 VendorBooking -> Vendor (valid VendorID)
+
 SET @TotalTests += 1;
 BEGIN TRY
     INSERT INTO dbo.VendorBooking (EventID, VendorID, BookingDate, Cost)
@@ -498,7 +448,7 @@ BEGIN CATCH
     PRINT '[FAIL] FK-5a: VendorBooking with valid VendorID failed unexpectedly: ' + ERROR_MESSAGE();
 END CATCH;
 
--- 5.10 VendorBooking -> Vendor (invalid VendorID)
+
 SET @InvalidID = ISNULL((SELECT MAX(VendorID) FROM dbo.Vendor), 0) + 9999;
 SET @TotalTests += 1;
 BEGIN TRY
@@ -523,9 +473,7 @@ END CATCH;
 
 IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 
--- ============================================================================
--- SUMMARY
--- ============================================================================
+
 PRINT '';
 PRINT '====================================================================';
 PRINT 'TEST SUMMARY';
