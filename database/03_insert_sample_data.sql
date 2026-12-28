@@ -1,22 +1,3 @@
--- ============================================================================
--- Project      : EventPro - Event Management Platform
--- Organization : Skyline Events Collective
--- Sprint       : Sprint 1 - Database
--- Script       : 03_insert_sample_data.sql
--- Purpose      : Seeds realistic sample data into all six tables using a
---                deterministic, idempotent strategy (no manual IDENTITY_INSERT
---                and safe to rerun without creating duplicate records).
---
--- Seeded row counts (minimums required in parentheses):
---   Venue         :  10 rows (min 10)
---   Event         :  12 rows (min 10)
---   Attendee      :  25 rows (min 10)
---   Ticket        : 220 rows (min 200)
---   Vendor        :  12 rows (min 10)
---   VendorBooking :  18 rows (min 10)
---
--- Target DBMS  : Microsoft SQL Server
--- ============================================================================
 
 USE EventProDB;
 GO
@@ -27,9 +8,6 @@ SET XACT_ABORT ON;
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    -- ------------------------------------------------------------------------
-    -- 1. Seed Venue (10 rows)
-    -- ------------------------------------------------------------------------
     DECLARE @SeedVenues TABLE (
         VenueName  NVARCHAR(100) NOT NULL,
         City       NVARCHAR(50)  NOT NULL,
@@ -62,9 +40,7 @@ BEGIN TRY
     DECLARE @VenuesInserted INT = @@ROWCOUNT;
     PRINT 'Venue rows inserted: ' + CAST(@VenuesInserted AS NVARCHAR(10));
 
-    -- ------------------------------------------------------------------------
-    -- 2. Seed Event (12 rows; natural lookup to VenueID)
-    -- ------------------------------------------------------------------------
+
     DECLARE @SeedEvents TABLE (
         SeqNo      INT           NOT NULL PRIMARY KEY,
         EventName  NVARCHAR(150) NOT NULL,
@@ -106,9 +82,7 @@ BEGIN TRY
     DECLARE @EventsInserted INT = @@ROWCOUNT;
     PRINT 'Event rows inserted: ' + CAST(@EventsInserted AS NVARCHAR(10));
 
-    -- ------------------------------------------------------------------------
-    -- 3. Seed Attendee (25 rows; Email is UNIQUE)
-    -- ------------------------------------------------------------------------
+
     DECLARE @SeedAttendees TABLE (
         SeqNo      INT           NOT NULL PRIMARY KEY,
         FirstName  NVARCHAR(50)  NOT NULL,
@@ -156,9 +130,6 @@ BEGIN TRY
     DECLARE @AttendeesInserted INT = @@ROWCOUNT;
     PRINT 'Attendee rows inserted: ' + CAST(@AttendeesInserted AS NVARCHAR(10));
 
-    -- ------------------------------------------------------------------------
-    -- 4. Seed Vendor (12 rows)
-    -- ------------------------------------------------------------------------
     DECLARE @SeedVendors TABLE (
         VendorName   NVARCHAR(100) NOT NULL,
         ServiceType  NVARCHAR(50)  NOT NULL
@@ -192,9 +163,7 @@ BEGIN TRY
     DECLARE @VendorsInserted INT = @@ROWCOUNT;
     PRINT 'Vendor rows inserted: ' + CAST(@VendorsInserted AS NVARCHAR(10));
 
-    -- ------------------------------------------------------------------------
-    -- 5. Seed VendorBooking (18 rows; natural lookups to EventID & VendorID)
-    -- ------------------------------------------------------------------------
+
     DECLARE @SeedBookings TABLE (
         EventName    NVARCHAR(150) NOT NULL,
         VendorName   NVARCHAR(100) NOT NULL,
@@ -241,11 +210,7 @@ BEGIN TRY
     DECLARE @BookingsInserted INT = @@ROWCOUNT;
     PRINT 'VendorBooking rows inserted: ' + CAST(@BookingsInserted AS NVARCHAR(10));
 
-    -- ------------------------------------------------------------------------
-    -- 6. Seed Ticket (220 rows; deterministic generation across all 12 events
-    --    and all 25 attendees with unique PurchaseDate per ticket for safe
-    --    reruns without duplicates)
-    -- ------------------------------------------------------------------------
+
     ;WITH Ones AS (
         SELECT n FROM (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) v(n)
     ),
@@ -311,9 +276,6 @@ BEGIN TRY
     DECLARE @TicketsInserted INT = @@ROWCOUNT;
     PRINT 'Ticket rows inserted: ' + CAST(@TicketsInserted AS NVARCHAR(10));
 
-    -- ------------------------------------------------------------------------
-    -- 7. Synchronize Event.TicketsSold for the seeded events to match Ticket
-    -- ------------------------------------------------------------------------
     UPDATE e
     SET e.TicketsSold = tc.TicketCount
     FROM dbo.Event e
