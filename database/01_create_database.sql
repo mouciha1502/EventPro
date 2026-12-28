@@ -1,12 +1,3 @@
--- ============================================================================
--- Project      : EventPro - Event Management Platform
--- Organization : Skyline Events Collective
--- Sprint       : Sprint 1 - Database
--- Script       : 01_create_database.sql
--- Purpose      : Creates the EventProDB database if it does not already exist
---                and switches the execution context to EventProDB.
--- Target DBMS  : Microsoft SQL Server
--- ============================================================================
 
 USE master;
 GO
